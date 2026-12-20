@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="style.css"><script src="engine.js"></script><script src="ui.js"></script><script src="net.js"></script><title>Chanbara60 ダメージ審判</title><style>html,body,#app{height:100%}</style></head><body><div id="app"></div>
+<script>
+var id=+new URLSearchParams(location.search).get('id');
+var app=document.getElementById('app');
+if(!id){app.innerHTML='<div class="ref"><h2>審判番号を選んでください</h2><div class="row">'+[1,2,3,4,5].map(function(n){return '<button onclick="var q=new URLSearchParams(location.search);q.set(\'id\','+n+');location.search=q">審判 '+n+'</button>'}).join('')+'</div></div>';}
+else {var st=C60NET.pickStore('judge'+id);C60UI.mountConn(st);C60UI.mountJudge(app, st, id);}
+</script></body></html>

@@ -1,0 +1,690 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chanbara60 審判システム シミュレーター</title>
+<meta name="claude:search" content="Chanbara60のダメージ蓄積型審判システムを1画面で試すシミュレーター。3人の審判の強・中・弱ボタン、進行役の開始・止め・再開・反則ボタン、格闘ゲームの体力バーのような赤白のダメージ表示がある。点数や逓減・上限の設定、審判ごとの集計、入力記録も見られる。">
+<style>:root{--red:#e23b3b;--red-d:#7d1414;--white:#f4f1ea;--white-d:#6d6a63;--bg:#101114;--panel:#1b1d22;--line:#2c2f36;--text:#eceae4;--mute:#9a9890;--gold:#e9b949}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px}
+a{color:var(--gold)}
+.muted{color:var(--mute)}
+/* 表示画面 */
+.cq{container-type:size}
+.disp{--u:min(1.8cqh,.6cqw);display:flex;flex-direction:column;height:100%;padding:calc(var(--u)*3);gap:calc(var(--u)*2);position:relative;overflow:hidden}
+.disp .top{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*4)}
+.disp .clock{font-variant-numeric:tabular-nums;font-size:calc(var(--u)*11);font-weight:800;letter-spacing:.02em}
+.disp .status{font-size:calc(var(--u)*3.2);padding:.4em 1em;border-radius:99px;background:var(--panel);color:var(--mute)}
+.disp .status.run{background:#16351f;color:#7fe09a}.disp .status.stop{background:#4a3a0c;color:var(--gold)}.disp .status.end{background:#3a1a1a;color:#ffb3b3}
+.disp .bars{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*4);flex:1;align-items:center}
+.side .name{font-size:calc(var(--u)*6);font-weight:800;margin-bottom:calc(var(--u)*1.2);display:flex;align-items:baseline;gap:calc(var(--u)*2)}
+.side.white .name{justify-content:flex-end}
+.side .tag{font-size:calc(var(--u)*2.6);padding:.2em .6em;border-radius:6px}
+.side.red .tag{background:var(--red);color:#fff}.side.white .tag{background:var(--white);color:#111}
+.bar{height:calc(var(--u)*9);background:#24262c;border-radius:calc(var(--u)*1.5);overflow:hidden;position:relative;border:calc(var(--u)*.4) solid #33363e}
+.bar .fill,.bar .ghost{position:absolute;top:0;bottom:0;transition:width .12s linear}
+.bar .ghost{background:#ffd76a;transition:width .8s .35s ease-out}
+.side.red .bar .fill{background:linear-gradient(90deg,var(--red-d),var(--red))}
+.side.white .bar .fill{background:linear-gradient(270deg,var(--white-d),var(--white))}
+.side.red .fill,.side.red .ghost{right:0}.side.white .fill,.side.white .ghost{left:0}
+.side .num{font-variant-numeric:tabular-nums;font-size:calc(var(--u)*4.2);margin-top:calc(var(--u)*1);color:var(--mute)}
+.side.white .num{text-align:right}
+.side .num b{color:var(--text);font-size:calc(var(--u)*6)}
+.side.hit .bar{animation:hit .25s}
+@keyframes hit{0%{transform:translateX(calc(var(--u)*-1.2))}35%{transform:translateX(calc(var(--u)*1.2))}70%{transform:translateX(calc(var(--u)*-.6))}100%{transform:none}}
+.banner{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
+.banner.on{display:flex}
+.banner span{font-size:calc(var(--u)*12);font-weight:900;padding:.2em .8em;border-radius:calc(var(--u)*2);background:rgba(0,0,0,.72);border:calc(var(--u)*.6) solid var(--gold);color:var(--gold)}
+.banner.stop span{color:var(--gold)}
+/* 審判コントローラー */
+.pad{-webkit-touch-callout:none;display:flex;flex-direction:column;height:100%;min-height:300px;padding:10px;gap:8px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.pad .head{display:flex;justify-content:space-between;align-items:center;font-size:15px;gap:8px}
+.pad .head .st{padding:3px 10px;border-radius:99px;background:var(--panel)}
+.pad .head .st.run{background:#16351f;color:#7fe09a}.pad .head .st.stop{background:#4a3a0c;color:var(--gold)}
+.pad .cols{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pad .col{display:flex;flex-direction:column;gap:8px}
+.pad .col .who{text-align:center;font-weight:800;font-size:18px;padding:4px;border-radius:8px}
+.pad .col.red .who{background:var(--red);color:#fff}.pad .col.white .who{background:var(--white);color:#111}
+.pad .col button{flex:1;font-size:clamp(20px,6vw,44px);font-weight:900;color:#fff;min-height:54px;transition:transform .05s,filter .05s}
+.pad .col.red button.strong{background:#b01818}.pad .col.red button.mid{background:#cf4a4a}.pad .col.red button.weak{background:#e59595;color:#3a0b0b}
+.pad .col.white button.strong{background:#d8d2c4;color:#111}.pad .col.white button.mid{background:#ebe6db;color:#222}.pad .col.white button.weak{background:#f8f6f1;color:#555}
+.pad .col button:active,.pad .col button.flash{transform:scale(.96);filter:brightness(1.35)}
+.pad.off .col button{opacity:.35}
+.pad .foot{display:flex;gap:8px}
+.pad .foot button{background:var(--panel);color:var(--text);padding:10px 14px;font-size:15px}
+.pad .fb{flex:1;align-self:center;font-size:14px;color:var(--mute);min-height:1.2em}
+/* 進行役 */
+.ref{padding:14px;display:grid;gap:12px;max-width:820px;margin:0 auto}
+.ref .big{font-size:34px;font-weight:900;padding:22px;color:#111;background:var(--gold)}
+.ref .big.stop{background:#e2a23b}.ref .big.go{background:#5fd27c}
+.ref .row{display:flex;gap:10px;flex-wrap:wrap}
+.ref .row>*{flex:1}
+.ref .row button{padding:16px 10px;font-size:18px;font-weight:700;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.ref .row button.r{border-color:var(--red);color:#ffb0b0}.ref .row button.w{border-color:var(--white);color:var(--white)}
+.ref .mini{height:240px;border:1px solid var(--line);border-radius:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card h3{margin:0 0 8px;font-size:15px;color:var(--mute);font-weight:600}
+input,select{font:inherit;background:#0c0d10;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+tr.x td{color:#666;text-decoration:line-through}tr.ig td{color:#777}
+.dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:-.05em}
+.dot.red{background:var(--red)}.dot.white{background:var(--white)}
+.logbox{max-height:300px;overflow:auto}
+.btn{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:9px 14px}
+.btn.pri{background:var(--gold);color:#111;border:0;font-weight:700}
+
+.sim{display:grid;gap:12px;padding:12px;max-width:1400px;margin:0 auto}
+.sim header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+.sim header h1{margin:0;font-size:20px}
+.sim .dispwrap{height:min(40vh,380px);border:1px solid var(--line);border-radius:14px}
+.sim .pads{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.sim .pads>div{height:370px;border:1px solid var(--line);border-radius:14px;background:#15161a}
+.sim .ref{padding:0;max-width:none}
+.sim details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.sim summary{cursor:pointer;font-weight:700}
+.keys{font-size:12px;color:var(--mute)}
+kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
+</style></head><body>
+<div class="sim">
+<header><h1>Chanbara60 審判システム　1画面シミュレーター</h1><span class="keys">キーボード：<kbd>Space</kbd> 開始・止め・再開　審判1 <kbd>Q W E</kbd>赤 <kbd>U I O</kbd>白　審判2 <kbd>A S D</kbd>赤 <kbd>J K L</kbd>白　審判3 <kbd>Z X C</kbd>赤 <kbd>M , .</kbd>白（強・中・弱の順）</span></header>
+<div class="dispwrap" id="disp"></div>
+<div class="pads" id="pads"></div>
+<div class="card" id="ref"></div>
+<details><summary>設定・審判ごとの集計・記録</summary><div id="admin"></div></details>
+<p class="muted" style="font-size:13px">この画面は1台で全員分を試すためのものです。本番では会場用サーバー（server.js）を1台のPCで起動し、審判はそれぞれのスマホで審判画面を開きます。</p>
+</div>
+<script>/* Chanbara60 判定エンジン（ブラウザ／Node 共通）
+ * すべての操作を「アクション」の列として保存し、毎回最初から再計算する（取り消しが確実にできるように）。 */
+(function (root) {
+  'use strict';
+
+  var DEFAULT_CONFIG = {
+    redName: '赤',
+    whiteName: '白',
+    hp: 100,                       // 負けになる累計ダメージ
+    points: { strong: 10, mid: 5, weak: 2 },
+    judges: 3,                     // ダメージ審判の人数
+    limitMode: 'diminish',         // 'diminish' 逓減 / 'cap' 上限 / 'none' 制限なし
+    cap: 60,                       // 上限方式：1人の審判が1人の選手に与えられる最大ダメージ
+    tiers: [                       // 逓減方式：その審判の入力累計（素点）ごとの効き
+      { upto: 30, rate: 1 },
+      { upto: 50, rate: 0.5 },
+      { upto: null, rate: 0.25 }   // null = それ以上
+    ],
+    debounceMs: 300,               // 同じ審判・同じ選手への連打をまとめる時間
+    aiuchiMs: 300,                 // 赤白両方を押したら相打ちとみなす時間
+    stopGraceMs: 700,              // 止め・時間切れの後でも受け付ける押し遅れ
+    durationSec: 60,               // 試合時間
+    penalty: 10                    // 進行役の反則・場外ダメージ
+  };
+
+  var LEVEL_LABEL = { strong: '強', mid: '中', weak: '弱' };
+  var SIDES = ['red', 'white'];
+  function other(s) { return s === 'red' ? 'white' : 'red'; }
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function mergeConfig(base, patch) {
+    var c = clone(base);
+    if (!patch) return c;
+    Object.keys(patch).forEach(function (k) {
+      if (k === 'points') Object.assign(c.points, patch.points);
+      else c[k] = patch[k];
+    });
+    return c;
+  }
+
+  // 逓減：素点 r から r+add までを段階ごとの効きで積分
+  function diminished(tiers, r, add) {
+    var eff = 0, pos = r, end = r + add, lo = 0;
+    for (var i = 0; i < tiers.length && pos < end; i++) {
+      var hi = tiers[i].upto == null ? Infinity : tiers[i].upto;
+      if (pos < hi) {
+        var seg = Math.min(end, hi) - Math.max(pos, lo);
+        if (seg > 0) { eff += seg * tiers[i].rate; pos += seg; }
+      }
+      lo = hi;
+    }
+    return eff;
+  }
+
+  function round1(x) { return Math.round(x * 10) / 10; }
+
+  /* アクション列から状態を計算する。now を渡すと時計・時間切れも反映する。 */
+  function compute(config, actions, now) {
+    var cfg = config;
+    var st = {
+      status: 'ready',           // ready / running / stopped / ended
+      elapsedMs: 0,
+      runningSince: null,        // running 中ならその開始時刻
+      stoppedAt: null,
+      endedAt: null,
+      endReason: null,           // ko / time / referee
+      damage: { red: 0, white: 0 },
+      given: {},                 // given[judge][side] = { raw, eff, presses }
+      log: [],
+      result: null
+    };
+    for (var j = 1; j <= cfg.judges; j++) st.given[j] = { red: { raw: 0, eff: 0, n: 0 }, white: { raw: 0, eff: 0, n: 0 } };
+    var lastPress = {};          // key judge:side -> t（連打判定）
+    var cancelled = {};
+    actions.forEach(function (a) { if (a.type === 'undo' && a.target != null) cancelled[a.target] = true; });
+    var durMs = cfg.durationSec * 1000;
+
+    function clockAt(t) {
+      return st.status === 'running' ? st.elapsedMs + (t - st.runningSince) : st.elapsedMs;
+    }
+    function checkTime(t) {
+      if (st.status === 'running' && cfg.durationSec > 0 && clockAt(t) >= durMs) {
+        var tEnd = st.runningSince + (durMs - st.elapsedMs);
+        st.elapsedMs = durMs; st.status = 'ended'; st.endedAt = tEnd; st.endReason = 'time';
+        st.runningSince = null;
+        st.log.push({ t: tEnd, clock: durMs, kind: 'system', text: '時間切れ' });
+      }
+    }
+    function accepting(t) {
+      if (st.status === 'running') return { ok: true };
+      if (st.status === 'stopped' && t - st.stoppedAt <= cfg.stopGraceMs) return { ok: true, late: true };
+      if (st.status === 'ended') {
+        var g = st.endReason === 'ko' ? cfg.aiuchiMs : cfg.stopGraceMs;
+        if (st.endReason !== 'referee' && t - st.endedAt <= g) return { ok: true, late: true };
+      }
+      return { ok: false };
+    }
+    function addDamage(side, amount, t) {
+      st.damage[side] = round1(st.damage[side] + amount);
+      if (st.status !== 'ended' && st.damage[side] >= cfg.hp) {
+        if (st.status === 'running') { st.elapsedMs = clockAt(t); st.runningSince = null; }
+        st.status = 'ended'; st.endedAt = t; st.endReason = 'ko';
+      }
+    }
+
+    actions.forEach(function (a) {
+      var t = a.t;
+      checkTime(t);
+      var clock = clockAt(t);
+      var entry = { id: a.id, t: t, clock: clock, kind: a.type };
+      switch (a.type) {
+        case 'start':
+          if (st.status !== 'ready') return;
+          st.status = 'running'; st.runningSince = t;
+          entry.text = '試合開始'; break;
+        case 'stop':
+          if (st.status !== 'running') return;
+          st.elapsedMs = clock; st.runningSince = null; st.status = 'stopped'; st.stoppedAt = t;
+          entry.text = '止め'; break;
+        case 'resume':
+          if (st.status !== 'stopped') return;
+          st.status = 'running'; st.runningSince = t; st.stoppedAt = null;
+          entry.text = '再開'; break;
+        case 'end':
+          if (st.status === 'ended' || st.status === 'ready') return;
+          st.elapsedMs = clock; st.runningSince = null;
+          st.status = 'ended'; st.endedAt = t; st.endReason = 'referee';
+          entry.text = '進行役が試合終了'; break;
+        case 'penalty': {
+          if (cancelled[a.id]) { entry.cancelled = true; entry.text = '反則・場外（取消済）'; entry.side = a.side; break; }
+          if (st.status === 'ready' || (st.status === 'ended' && st.endReason !== 'time' && !accepting(t).ok)) { return; }
+          entry.side = a.side; entry.amount = cfg.penalty; entry.text = (a.reason || '反則・場外');
+          addDamage(a.side, cfg.penalty, t);
+          break;
+        }
+        case 'press': {
+          entry.judge = a.judge; entry.side = a.side; entry.level = a.level;
+          var g = st.given[a.judge] && st.given[a.judge][a.side];
+          if (!g || !cfg.points[a.level]) { entry.ignored = '不正な入力'; break; }
+          if (cancelled[a.id]) { entry.cancelled = true; break; }
+          var acc = accepting(t);
+          if (!acc.ok) { entry.ignored = st.status === 'ready' ? '開始前' : (st.status === 'ended' ? '試合終了後' : '停止中'); break; }
+          var key = a.judge + ':' + a.side;
+          if (lastPress[key] != null && t - lastPress[key] < cfg.debounceMs) { entry.ignored = '連打'; break; }
+          lastPress[key] = t;
+          var base = cfg.points[a.level], eff;
+          if (cfg.limitMode === 'cap') eff = Math.max(0, Math.min(base, cfg.cap - g.eff));
+          else if (cfg.limitMode === 'diminish') eff = diminished(cfg.tiers, g.raw, base);
+          else eff = base;
+          eff = round1(eff);
+          g.raw += base; g.eff = round1(g.eff + eff); g.n++;
+          entry.base = base; entry.amount = eff; entry.late = !!acc.late;
+          var otherKey = a.judge + ':' + other(a.side);
+          if (lastPress[otherKey] != null && t - lastPress[otherKey] <= cfg.aiuchiMs) {
+            entry.aiuchi = true;
+            for (var k = st.log.length - 1; k >= 0; k--) {
+              var e = st.log[k];
+              if (e.kind === 'press' && e.judge === a.judge && e.side === other(a.side) && !e.ignored && !e.cancelled) { e.aiuchi = true; break; }
+            }
+          }
+          addDamage(a.side, eff, t);
+          break;
+        }
+        case 'undo':
+          entry.text = '取り消し'; entry.target = a.target; entry.by = a.by; break;
+        default: return;
+      }
+      st.log.push(entry);
+    });
+    if (now != null) checkTime(now);
+    st.clockMs = now != null ? clockAt(now) : st.elapsedMs;
+
+    // 結果
+    if (st.status === 'ended') {
+      var rKO = st.damage.red >= cfg.hp, wKO = st.damage.white >= cfg.hp;
+      if (rKO && wKO) st.result = { winner: null, text: '相打ち（両者規定ダメージ）' };
+      else if (rKO) st.result = { winner: 'white', text: cfg.whiteName + ' の勝ち' };
+      else if (wKO) st.result = { winner: 'red', text: cfg.redName + ' の勝ち' };
+      else if (st.damage.red < st.damage.white) st.result = { winner: 'red', text: cfg.redName + ' の判定勝ち' };
+      else if (st.damage.white < st.damage.red) st.result = { winner: 'white', text: cfg.whiteName + ' の判定勝ち' };
+      else st.result = { winner: null, text: '引き分け' };
+    }
+    return st;
+  }
+
+  // 取り消しの対象を探す（judge 指定ならその審判の直前の入力、なければ全体の直前の入力・反則）
+  function findUndoTarget(cfg, actions, judge) {
+    var st = compute(cfg, actions);
+    for (var i = st.log.length - 1; i >= 0; i--) {
+      var e = st.log[i];
+      if (e.cancelled || e.ignored || e.amount === 0) continue;
+      if (judge != null) { if (e.kind === 'press' && e.judge === judge) return e.id; }
+      else if (e.kind === 'press' || e.kind === 'penalty') return e.id;
+    }
+    return null;
+  }
+
+  /* 1試合分の状態を持つ。サーバーでもシミュレーターでも同じものを使う。 */
+  function Match(config) {
+    this.config = mergeConfig(DEFAULT_CONFIG, config);
+    this.actions = [];
+    this.seq = 0;
+    this.matchNo = 1;
+  }
+  Match.prototype.apply = function (a, now) {
+    now = now == null ? Date.now() : now;
+    if (a.type === 'config') {
+      if (this.actions.length) return { error: '試合中は設定を変えられません。リセットしてから変更してください。' };
+      this.config = mergeConfig(this.config, a.config); return { ok: true };
+    }
+    if (a.type === 'reset') { this.actions = []; this.matchNo++; if (a.config) this.config = mergeConfig(this.config, a.config); return { ok: true }; }
+    var act = { id: ++this.seq, t: now, type: a.type };
+    if (a.type === 'press') { act.judge = +a.judge; act.side = a.side; act.level = a.level; }
+    if (a.type === 'penalty') { act.side = a.side; act.reason = a.reason; }
+    if (a.type === 'undo') {
+      act.by = a.judge != null ? '審判' + a.judge : '進行役';
+      act.target = findUndoTarget(this.config, this.actions, a.judge != null ? +a.judge : null);
+      if (act.target == null) return { error: '取り消せる入力がありません' };
+    }
+    this.actions.push(act);
+    return { ok: true, id: act.id };
+  };
+  Match.prototype.snapshot = function (now) {
+    now = now == null ? Date.now() : now;
+    return { config: this.config, matchNo: this.matchNo, serverNow: now, state: compute(this.config, this.actions, now), actions: this.actions };
+  };
+
+  // 審判ごとの集計（研修・検証用）
+  function judgeStats(config, state) {
+    var rows = [];
+    for (var j = 1; j <= config.judges; j++) {
+      var r = { judge: j, strong: 0, mid: 0, weak: 0, ignored: 0, cancelled: 0, red: state.given[j].red.eff, white: state.given[j].white.eff };
+      state.log.forEach(function (e) {
+        if (e.kind !== 'press' || e.judge !== j) return;
+        if (e.cancelled) r.cancelled++; else if (e.ignored) r.ignored++; else r[e.level]++;
+      });
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  function fmtClock(ms) {
+    var s = Math.max(0, ms) / 1000;
+    var m = Math.floor(s / 60), sec = s - m * 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(2);
+  }
+
+  function toCSV(config, state, matchNo) {
+    var head = ['試合番号', '時刻', '試合時計', '種類', '審判', '対象選手', '強弱', '素点', 'ダメージ', '相打ち', '押し遅れ受付', '無効理由', '取消', 'メモ'];
+    var rows = [head];
+    state.log.forEach(function (e) {
+      rows.push([
+        matchNo, new Date(e.t).toISOString(), fmtClock(e.clock),
+        { press: 'ダメージ入力', penalty: '反則・場外', undo: '取り消し', start: '開始', stop: '止め', resume: '再開', end: '終了', system: 'システム' }[e.kind] || e.kind,
+        e.judge || '', e.side ? (e.side === 'red' ? config.redName + '(赤)' : config.whiteName + '(白)') : '',
+        e.level ? LEVEL_LABEL[e.level] : '', e.base != null ? e.base : '', e.amount != null ? e.amount : '',
+        e.aiuchi ? '相打ち' : '', e.late ? '○' : '', e.ignored || '', e.cancelled ? '取消' : '', e.text || ''
+      ]);
+    });
+    return rows.map(function (r) { return r.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n');
+  }
+
+  var api = { DEFAULT_CONFIG: DEFAULT_CONFIG, LEVEL_LABEL: LEVEL_LABEL, SIDES: SIDES, Match: Match, compute: compute, judgeStats: judgeStats, fmtClock: fmtClock, toCSV: toCSV, mergeConfig: mergeConfig, diminished: diminished };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.C60 = api;
+})(this);
+</script><script>/* Chanbara60 画面部品。store は「サーバー接続」か「1画面シミュレーター」のどちらか。 */
+(function (root) {
+  'use strict';
+  var C = root.C60;
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') el.className = attrs[k];
+      else if (k === 'text') el.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c != null) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return el;
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var STATUS = { ready: '開始前', running: '試合中', stopped: '止め', ended: '試合終了' };
+  function stCls(s) { return s === 'running' ? 'run' : s === 'stopped' ? 'stop' : s === 'ended' ? 'end' : ''; }
+
+  /* ---------- サーバー接続 ---------- */
+  function serverStore(role) {
+    var subs = [], snap = null, offset = 0, es;
+    function connect() {
+      es = new EventSource('/events?role=' + encodeURIComponent(role));
+      es.onmessage = function (ev) { snap = JSON.parse(ev.data); offset = snap.serverNow - Date.now(); subs.forEach(function (f) { f(); }); };
+      es.onerror = function () { store.online = false; subs.forEach(function (f) { f(); }); };
+      es.onopen = function () { store.online = true; };
+    }
+    var store = {
+      online: false,
+      get: function () { return snap; },
+      now: function () { return Date.now() + offset; },
+      state: function () { return snap && C.compute(snap.config, snap.actions, store.now()); },
+      send: function (a) {
+        return fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) })
+          .then(function (r) { return r.json(); }).catch(function () { return { error: '通信できません' }; });
+      },
+      subscribe: function (f) { subs.push(f); if (snap) f(); }
+    };
+    connect();
+    return store;
+  }
+
+  /* ---------- 1画面シミュレーター ---------- */
+  function localStore() {
+    var m = new C.Match(), subs = [];
+    try { var s = JSON.parse(localStorage.getItem('c60-config')); if (s) m.config = C.mergeConfig(m.config, s); } catch (e) {}
+    var store = {
+      online: true,
+      get: function () { return m.snapshot(); },
+      now: function () { return Date.now(); },
+      state: function () { return C.compute(m.config, m.actions, Date.now()); },
+      send: function (a) {
+        var r = m.apply(a, Date.now());
+        if ((a.type === 'config' || (a.type === 'reset' && a.config)) && r.ok) try { localStorage.setItem('c60-config', JSON.stringify(m.config)); } catch (e) {}
+        subs.forEach(function (f) { f(); });
+        return Promise.resolve(r);
+      },
+      subscribe: function (f) { subs.push(f); f(); }
+    };
+    return store;
+  }
+
+  var keyHandlers = {};
+  // 時計など毎フレーム更新するもの
+  var tickers = [];
+  (function loop() { tickers.forEach(function (f) { f(); }); requestAnimationFrame(loop); })();
+
+  /* ---------- 表示画面 ---------- */
+  function mountDisplay(el, store) {
+    function side(s) {
+      var fill = h('div', { class: 'fill' }), ghost = h('div', { class: 'ghost' }), name = h('span'), num = h('div', { class: 'num' });
+      var box = h('div', { class: 'side ' + s }, [
+        h('div', { class: 'name' }, s === 'red' ? [h('span', { class: 'tag', text: '赤' }), name] : [name, h('span', { class: 'tag', text: '白' })]),
+        h('div', { class: 'bar' }, [ghost, fill]), num]);
+      return { box: box, fill: fill, ghost: ghost, name: name, num: num, last: 0 };
+    }
+    var R = side('red'), W = side('white');
+    var clock = h('div', { class: 'clock' }), status = h('div', { class: 'status' });
+    var bannerText = h('span'), banner = h('div', { class: 'banner' }, [bannerText]);
+    var root = h('div', { class: 'disp' }, [h('div', { class: 'top' }, [status, clock]), h('div', { class: 'bars' }, [R.box, W.box]), banner]);
+    el.innerHTML = ''; el.classList.add('cq'); el.appendChild(root);
+    function upd() {
+      var snap = store.get(); if (!snap) return;
+      var st = store.state(), cfg = snap.config;
+      clock.textContent = C.fmtClock(cfg.durationSec > 0 ? cfg.durationSec * 1000 - st.clockMs : st.clockMs);
+      status.textContent = STATUS[st.status]; status.className = 'status ' + stCls(st.status);
+      [[R, 'red'], [W, 'white']].forEach(function (p) {
+        var o = p[0], s = p[1], d = st.damage[s], left = Math.max(0, cfg.hp - d), pct = left / cfg.hp * 100;
+        o.name.textContent = s === 'red' ? cfg.redName : cfg.whiteName;
+        o.fill.style.width = pct + '%'; o.ghost.style.width = pct + '%';
+        o.num.innerHTML = '残り <b>' + (Math.round(left * 10) / 10) + '</b> / ' + cfg.hp + '　（ダメージ ' + d + '）';
+        if (d > o.last) { o.box.classList.remove('hit'); void o.box.offsetWidth; o.box.classList.add('hit'); }
+        o.last = d;
+      });
+      if (st.status === 'stopped') { banner.className = 'banner on stop'; bannerText.textContent = '止め'; }
+      else if (st.status === 'ended' && st.result) { banner.className = 'banner on'; bannerText.textContent = st.result.text; }
+      else banner.className = 'banner';
+    }
+    tickers.push(upd); store.subscribe(upd);
+  }
+
+  /* ---------- 審判コントローラー ---------- */
+  function mountJudge(el, store, judge, opts) {
+    opts = opts || {};
+    var fb = h('div', { class: 'fb' }), stEl = h('span', { class: 'st' }), pad;
+    var fbTimer;
+    function say(t) { fb.textContent = t; clearTimeout(fbTimer); fbTimer = setTimeout(function () { fb.textContent = ''; }, 1800); }
+    function press(side, level, btn) {
+      btn.classList.add('flash'); setTimeout(function () { btn.classList.remove('flash'); }, 120);
+      if (navigator.vibrate) navigator.vibrate(level === 'strong' ? 40 : level === 'mid' ? 25 : 12);
+      var cfg = store.get().config;
+      store.send({ type: 'press', judge: judge, side: side, level: level }).then(function (r) {
+        if (r.error) return say(r.error);
+        var st = store.state(), e = st.log.filter(function (x) { return x.id === r.id; })[0];
+        var who = side === 'red' ? cfg.redName : cfg.whiteName;
+        if (!e) say('');
+        else if (e.ignored) say('無効：' + e.ignored);
+        else say(who + ' に ' + C.LEVEL_LABEL[level] + '（' + e.amount + '）' + (e.aiuchi ? '　相打ち' : ''));
+      });
+    }
+    function col(side) {
+      var who = h('div', { class: 'who' });
+      var c = h('div', { class: 'col ' + side }, [who]);
+      ['strong', 'mid', 'weak'].forEach(function (lv) {
+        var b = h('button', { class: lv, text: C.LEVEL_LABEL[lv] });
+        b.addEventListener('pointerdown', function (ev) { ev.preventDefault(); press(side, lv, b); });
+        c.appendChild(b);
+      });
+      c.who = who; return c;
+    }
+    var cr = col('red'), cw = col('white');
+    pad = h('div', { class: 'pad' }, [
+      h('div', { class: 'head' }, [h('b', { text: 'ダメージ審判 ' + judge }), stEl]),
+      h('div', { class: 'cols' }, [cr, cw]),
+      h('div', { class: 'foot' }, [
+        h('button', { text: '直前の自分の入力を取消', onclick: function () { store.send({ type: 'undo', judge: judge }).then(function (r) { say(r.error || '取り消しました'); }); } }),
+        fb])
+    ]);
+    el.innerHTML = ''; el.appendChild(pad);
+    if (opts.keys) {
+      var prev = keyHandlers[judge]; if (prev) document.removeEventListener('keydown', prev);
+      document.addEventListener('keydown', keyHandlers[judge] = function (ev) {
+        if (!document.body.contains(pad)) return;
+        if (ev.repeat || /INPUT|SELECT/.test(ev.target.tagName)) return;
+        var i = opts.keys.indexOf(ev.key.toLowerCase()); if (i < 0) return;
+        var side = i < 3 ? 'red' : 'white', lv = ['strong', 'mid', 'weak'][i % 3];
+        press(side, lv, (side === 'red' ? cr : cw).querySelectorAll('button')[i % 3]);
+      });
+    }
+    function upd() {
+      var snap = store.get(); if (!snap) return;
+      var st = store.state();
+      cr.who.textContent = snap.config.redName; cw.who.textContent = snap.config.whiteName;
+      stEl.textContent = store.online === false ? '接続が切れています' : STATUS[st.status];
+      stEl.className = 'st ' + stCls(st.status);
+      pad.classList.toggle('off', st.status !== 'running');
+    }
+    store.subscribe(upd); tickers.push(upd);
+  }
+
+  /* ---------- 進行役 ---------- */
+  function mountReferee(el, store, opts) {
+    opts = opts || {};
+    var big = h('button', { class: 'big' });
+    var msg = h('div', { class: 'muted' });
+    function send(a) { store.send(a).then(function (r) { msg.textContent = r.error || ''; }); }
+    big.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      var st = store.state();
+      if (st.status === 'ready') send({ type: 'start' });
+      else if (st.status === 'running') send({ type: 'stop' });
+      else if (st.status === 'stopped') send({ type: 'resume' });
+    });
+    var pr = h('button', { class: 'r', onclick: function () { send({ type: 'penalty', side: 'red', reason: '反則・場外' }); } });
+    var pw = h('button', { class: 'w', onclick: function () { send({ type: 'penalty', side: 'white', reason: '反則・場外' }); } });
+    var nameR = h('input', { placeholder: '赤の選手名' }), nameW = h('input', { placeholder: '白の選手名' });
+    var logBox = h('div', { class: 'logbox' });
+    var kids = [];
+    if (opts.mini !== false) { var mini = h('div', { class: 'mini' }); kids.push(mini); }
+    kids.push(big,
+      h('div', { class: 'row' }, [pr, pw]),
+      h('div', { class: 'row' }, [
+        h('button', { text: '直前の入力を取消', onclick: function () { send({ type: 'undo' }); } }),
+        h('button', { text: '試合終了（打ち切り）', onclick: function () { if (confirmEnd()) send({ type: 'end' }); } })]),
+      msg,
+      h('div', { class: 'card' }, [h('h3', { text: '次の試合' }), h('div', { class: 'row' }, [nameR, nameW,
+        h('button', { class: 'btn pri', text: '次の試合へ（リセット）', onclick: function () {
+          var c = {}; if (nameR.value.trim()) c.redName = nameR.value.trim(); if (nameW.value.trim()) c.whiteName = nameW.value.trim();
+          send({ type: 'reset', config: c }); nameR.value = ''; nameW.value = '';
+        } })])]),
+      h('div', { class: 'card' }, [h('h3', { text: '入力の記録（新しい順）' }), logBox]));
+    var rootEl = h('div', { class: 'ref' }, kids);
+    el.innerHTML = ''; el.appendChild(rootEl);
+    if (mini) mountDisplay(mini, store);
+    var armed = 0;
+    function confirmEnd() { var n = Date.now(); if (n - armed < 2500) { armed = 0; return true; } armed = n; msg.textContent = 'もう一度押すと試合を打ち切ります'; return false; }
+    var lastLogKey = '';
+    function upd() {
+      var snap = store.get(); if (!snap) return;
+      var st = store.state(), cfg = snap.config;
+      big.textContent = { ready: '試合開始', running: '止め', stopped: '再開', ended: '試合終了' }[st.status];
+      big.className = 'big ' + (st.status === 'running' ? 'stop' : st.status === 'ended' ? '' : 'go');
+      big.disabled = st.status === 'ended';
+      pr.textContent = sideLabel('red', cfg) + ' に反則・場外 ' + cfg.penalty;
+      pw.textContent = sideLabel('white', cfg) + ' に反則・場外 ' + cfg.penalty;
+      var key = st.log.length + ':' + snap.actions.length + ':' + cfg.redName + cfg.whiteName;
+      if (key !== lastLogKey) { lastLogKey = key; logBox.innerHTML = logTable(cfg, st.log.slice().reverse()); }
+    }
+    store.subscribe(upd); tickers.push(upd);
+  }
+
+  function sideLabel(s, cfg) { var n = s === 'red' ? cfg.redName : cfg.whiteName, l = s === 'red' ? '赤' : '白'; return n === l ? l : l + '・' + n; }
+
+  function logTable(cfg, log) {
+    var rows = log.map(function (e) {
+      var who = e.side ? '<span class="dot ' + e.side + '"></span> ' + esc(e.side === 'red' ? cfg.redName : cfg.whiteName) : '';
+      var what;
+      if (e.kind === 'press') what = '審判' + e.judge + '　' + C.LEVEL_LABEL[e.level] + (e.amount != null ? '　' + e.amount + (e.amount !== e.base ? '（素点' + e.base + '）' : '') : '') + (e.aiuchi ? '　相打ち' : '') + (e.late ? '　押し遅れ受付' : '') + (e.ignored ? '　無効：' + e.ignored : '');
+      else if (e.kind === 'penalty') what = esc(e.text) + (e.amount != null ? '　' + e.amount : '');
+      else if (e.kind === 'undo') what = '取り消し（' + esc(e.by) + '）';
+      else what = esc(e.text || e.kind);
+      return '<tr class="' + (e.cancelled ? 'x' : e.ignored ? 'ig' : '') + '"><td>' + C.fmtClock(e.clock) + '</td><td>' + who + '</td><td>' + what + '</td></tr>';
+    });
+    return rows.length ? '<table>' + rows.join('') + '</table>' : '<div class="muted">まだ記録がありません</div>';
+  }
+
+  /* ---------- 設定・集計 ---------- */
+  function mountAdmin(el, store) {
+    var f = {};
+    function inp(key, label, type, attrs) {
+      var i = h('input', Object.assign({ type: type || 'number', step: 'any' }, attrs || {}));
+      f[key] = i; return h('label', { class: 'f' }, [label, i]);
+    }
+    var mode = h('select', {}, [h('option', { value: 'diminish', text: '逓減（押すほど効きが下がる）' }), h('option', { value: 'cap', text: '上限（一定量で止まる）' }), h('option', { value: 'none', text: '制限なし' })]);
+    f.limitMode = mode;
+    var tierBox = h('div', { class: 'grid2' }, [inp('t1', '100%で効く範囲（素点の累計）'), inp('t2', '50%で効く範囲の上限'), inp('t3r', 'それ以上の効き（%）')]);
+    var capBox = h('div', { class: 'grid2' }, [inp('cap', '1人の審判が1選手に与えられる上限')]);
+    var msg = h('div', { class: 'muted' });
+    var statBox = h('div'), logBox = h('div', { class: 'logbox' });
+    var form = h('div', { class: 'card' }, [
+      h('h3', { text: '設定（試合が始まる前、またはリセット直後に変更できます）' }),
+      h('div', { class: 'grid2' }, [inp('redName', '赤の選手名', 'text'), inp('whiteName', '白の選手名', 'text'), inp('hp', '負けになる累計ダメージ'), inp('durationSec', '試合時間（秒、0で無制限）'), inp('judges', 'ダメージ審判の人数', 'number', { min: 1, max: 9, step: 1 })]),
+      h('h3', { text: '点数' }),
+      h('div', { class: 'grid2' }, [inp('strong', '強'), inp('mid', '中'), inp('weak', '弱'), inp('penalty', '反則・場外')]),
+      h('h3', { text: '1人の審判の影響を抑える方法' }), mode, tierBox, capBox,
+      h('h3', { text: 'タイミング（ミリ秒）' }),
+      h('div', { class: 'grid2' }, [inp('debounceMs', '連打をまとめる時間'), inp('aiuchiMs', '相打ちとみなす時間'), inp('stopGraceMs', '止め・時間切れ後に受け付ける押し遅れ')]),
+      h('div', { class: 'row', style: 'margin-top:12px;display:flex;gap:10px;align-items:center' }, [
+        h('button', { class: 'btn pri', text: '保存', onclick: save }),
+        h('button', { class: 'btn', text: '保存して次の試合へ（リセット）', onclick: function () { save(true); } }), msg])
+    ]);
+    function showMode() { tierBox.style.display = mode.value === 'diminish' ? '' : 'none'; capBox.style.display = mode.value === 'cap' ? '' : 'none'; }
+    mode.addEventListener('change', showMode);
+    function fill(cfg) {
+      ['redName', 'whiteName', 'hp', 'durationSec', 'judges', 'penalty', 'cap', 'debounceMs', 'aiuchiMs', 'stopGraceMs'].forEach(function (k) { f[k].value = cfg[k]; });
+      ['strong', 'mid', 'weak'].forEach(function (k) { f[k].value = cfg.points[k]; });
+      mode.value = cfg.limitMode;
+      f.t1.value = cfg.tiers[0].upto; f.t2.value = cfg.tiers[1].upto; f.t3r.value = cfg.tiers[2].rate * 100;
+      showMode();
+    }
+    function save(reset) {
+      var n = function (k) { return +f[k].value; };
+      var c = { redName: f.redName.value, whiteName: f.whiteName.value, hp: n('hp'), durationSec: n('durationSec'), judges: Math.max(1, Math.round(n('judges'))),
+        penalty: n('penalty'), cap: n('cap'), debounceMs: n('debounceMs'), aiuchiMs: n('aiuchiMs'), stopGraceMs: n('stopGraceMs'), limitMode: mode.value,
+        points: { strong: n('strong'), mid: n('mid'), weak: n('weak') },
+        tiers: [{ upto: n('t1'), rate: 1 }, { upto: n('t2'), rate: 0.5 }, { upto: null, rate: n('t3r') / 100 }] };
+      store.send(reset === true ? { type: 'reset', config: c } : { type: 'config', config: c }).then(function (r) { msg.textContent = r.error || '保存しました'; dirty = false; });
+    }
+    var dirty = false;
+    form.addEventListener('input', function () { dirty = true; });
+    var csvBtn = h('button', { class: 'btn', text: 'この試合の記録をCSVで保存', onclick: function () {
+      var snap = store.get(), st = store.state();
+      var blob = new Blob(['\ufeff' + C.toCSV(snap.config, st, snap.matchNo)], { type: 'text/csv' });
+      var a = h('a', { href: URL.createObjectURL(blob), download: 'chanbara60_match' + snap.matchNo + '.csv' }); document.body.appendChild(a); a.click(); a.remove();
+    } });
+    var copyBtn = h('button', { class: 'btn', text: 'CSVをコピー', onclick: function () {
+      var snap = store.get(), st = store.state();
+      Promise.resolve().then(function () { return navigator.clipboard.writeText(C.toCSV(snap.config, st, snap.matchNo)); })
+        .then(function () { copyBtn.textContent = 'コピーしました'; }, function () { copyBtn.textContent = 'コピーできませんでした'; });
+      setTimeout(function () { copyBtn.textContent = 'CSVをコピー'; }, 2000);
+    } });
+    el.innerHTML = '';
+    el.appendChild(h('div', { class: 'ref' }, [form,
+      h('div', { class: 'card' }, [h('h3', { text: '審判ごとの集計（この試合）' }), statBox]),
+      h('div', { class: 'card' }, [h('h3', { text: '入力の記録' }), h('div', { style: 'display:flex;gap:8px;margin-bottom:8px' }, [csvBtn, copyBtn]), logBox])]));
+    var filled = false, lastKey = '';
+    function upd() {
+      var snap = store.get(); if (!snap) return;
+      if (!filled || !dirty) { fill(snap.config); filled = true; }
+      var st = store.state();
+      var key = JSON.stringify(st.damage) + st.log.length + snap.matchNo;
+      if (key === lastKey) return; lastKey = key;
+      var cfg = snap.config;
+      statBox.innerHTML = '<table><tr><th>審判</th><th>強</th><th>中</th><th>弱</th><th>無効</th><th>取消</th><th>' + esc(cfg.redName) + 'へ</th><th>' + esc(cfg.whiteName) + 'へ</th></tr>' +
+        C.judgeStats(cfg, st).map(function (r) { return '<tr><td>' + r.judge + '</td><td>' + r.strong + '</td><td>' + r.mid + '</td><td>' + r.weak + '</td><td>' + r.ignored + '</td><td>' + r.cancelled + '</td><td>' + r.red + '</td><td>' + r.white + '</td></tr>'; }).join('') + '</table>';
+      logBox.innerHTML = logTable(cfg, st.log.slice().reverse());
+    }
+    store.subscribe(upd);
+  }
+
+  /* ---------- 接続表示（右下の小さな表示） ---------- */
+  function mountConn(store) {
+    if (!store.room) return;
+    var b = h('div', { style: 'position:fixed;right:8px;bottom:6px;font-size:12px;padding:3px 9px;border-radius:99px;background:#22252b;color:#9a9890;z-index:9;pointer-events:none' });
+    document.body.appendChild(b);
+    function upd() {
+      b.textContent = '部屋 ' + store.room + (store.isHost ? '（中心）' : '') + '・' + (store.error ? store.error : store.online ? '接続中' : '接続しています…');
+      b.style.color = store.error ? '#ffb3b3' : store.online ? '#7fe09a' : '#e9b949';
+    }
+    store.subscribe(upd); setInterval(upd, 1000); upd();
+  }
+
+  root.C60UI = { mountConn: mountConn, serverStore: serverStore, localStore: localStore, mountDisplay: mountDisplay, mountJudge: mountJudge, mountReferee: mountReferee, mountAdmin: mountAdmin, h: h };
+})(this);
+</script>
+<script>
+var store=C60UI.localStore();
+C60UI.mountDisplay(document.getElementById('disp'),store);
+var keys=[['q','w','e','u','i','o'],['a','s','d','j','k','l'],['z','x','c','m',',','.']];
+var pads=document.getElementById('pads');
+var nJ=0;
+function buildPads(){var n=store.get().config.judges;if(n===nJ)return;nJ=n;pads.innerHTML='';for(var j=1;j<=n;j++){var d=document.createElement('div');pads.appendChild(d);C60UI.mountJudge(d,store,j,{keys:j<=3?keys[j-1]:null});}}
+buildPads();store.subscribe(buildPads);
+C60UI.mountReferee(document.getElementById('ref'),store,{mini:false});
+C60UI.mountAdmin(document.getElementById('admin'),store);
+document.addEventListener('keydown',function(ev){if(ev.code!=='Space'||/INPUT|SELECT|BUTTON/.test(ev.target.tagName))return;ev.preventDefault();var s=store.state().status;
+store.send({type:s==='ready'?'start':s==='running'?'stop':'resume'});});
+</script></body></html>
