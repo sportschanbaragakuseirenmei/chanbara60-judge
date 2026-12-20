@@ -342,7 +342,7 @@ kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
   }
 
   function toCSV(config, state, matchNo) {
-    var head = ['試合番号', '時刻', '試合時計', '種類', '審判', '対象選手', '強弱', '素点', 'ダメージ', '相打ち', '押し遅れ受付', '無効理由', '取消', 'メモ'];
+    var head = ['試合番号', '時刻', '試合時計', '種類', '審判', 'ダメージを受けた選手', '強弱', '素点', 'ダメージ', '相打ち', '押し遅れ受付', '無効理由', '取消', 'メモ'];
     var rows = [head];
     state.log.forEach(function (e) {
       rows.push([
@@ -467,17 +467,19 @@ kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
     var fb = h('div', { class: 'fb' }), stEl = h('span', { class: 'st' }), pad;
     var fbTimer;
     function say(t) { fb.textContent = t; clearTimeout(fbTimer); fbTimer = setTimeout(function () { fb.textContent = ''; }, 1800); }
+    // side = 打った側（ダメージを与えた側）。ダメージは相手側に入る
     function press(side, level, btn) {
+      var target = side === 'red' ? 'white' : 'red';
       btn.classList.add('flash'); setTimeout(function () { btn.classList.remove('flash'); }, 120);
       if (navigator.vibrate) navigator.vibrate(level === 'strong' ? 40 : level === 'mid' ? 25 : 12);
       var cfg = store.get().config;
-      store.send({ type: 'press', judge: judge, side: side, level: level }).then(function (r) {
+      store.send({ type: 'press', judge: judge, side: target, level: level }).then(function (r) {
         if (r.error) return say(r.error);
         var st = store.state(), e = st.log.filter(function (x) { return x.id === r.id; })[0];
-        var who = side === 'red' ? cfg.redName : cfg.whiteName;
+        var atk = side === 'red' ? cfg.redName : cfg.whiteName, tgt = target === 'red' ? cfg.redName : cfg.whiteName;
         if (!e) say('');
         else if (e.ignored) say('無効：' + e.ignored);
-        else say(who + ' に ' + C.LEVEL_LABEL[level] + '（' + e.amount + '）' + (e.aiuchi ? '　相打ち' : ''));
+        else say(atk + ' の打突 ' + C.LEVEL_LABEL[level] + ' → ' + tgt + ' に ' + e.amount + (e.aiuchi ? '　相打ち' : ''));
       });
     }
     function col(side) {
@@ -512,7 +514,7 @@ kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
     function upd() {
       var snap = store.get(); if (!snap) return;
       var st = store.state();
-      cr.who.textContent = snap.config.redName; cw.who.textContent = snap.config.whiteName;
+      cr.who.textContent = snap.config.redName + ' が打った'; cw.who.textContent = snap.config.whiteName + ' が打った';
       stEl.textContent = store.online === false ? '接続が切れています' : STATUS[st.status];
       stEl.className = 'st ' + stCls(st.status);
       pad.classList.toggle('off', st.status !== 'running');
@@ -575,7 +577,9 @@ kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
 
   function logTable(cfg, log) {
     var rows = log.map(function (e) {
-      var who = e.side ? '<span class="dot ' + e.side + '"></span> ' + esc(e.side === 'red' ? cfg.redName : cfg.whiteName) : '';
+      var who = '';
+      if (e.side && e.kind === 'press') { var a = e.side === 'red' ? 'white' : 'red'; who = '<span class="dot ' + a + '"></span> ' + esc(a === 'red' ? cfg.redName : cfg.whiteName) + ' → ' + esc(e.side === 'red' ? cfg.redName : cfg.whiteName); }
+      else if (e.side) who = '<span class="dot ' + e.side + '"></span> ' + esc(e.side === 'red' ? cfg.redName : cfg.whiteName);
       var what;
       if (e.kind === 'press') what = '審判' + e.judge + '　' + C.LEVEL_LABEL[e.level] + (e.amount != null ? '　' + e.amount + (e.amount !== e.base ? '（素点' + e.base + '）' : '') : '') + (e.aiuchi ? '　相打ち' : '') + (e.late ? '　押し遅れ受付' : '') + (e.ignored ? '　無効：' + e.ignored : '');
       else if (e.kind === 'penalty') what = esc(e.text) + (e.amount != null ? '　' + e.amount : '');
