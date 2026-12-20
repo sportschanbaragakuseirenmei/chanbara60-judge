@@ -300,7 +300,17 @@
   }
 
   /* ---------- 接続表示（右下の小さな表示） ---------- */
+  // 画面が自動で消えると通信が切れるので、対応するブラウザでは画面を点けたままにする
+  var wakeLock = null;
+  function keepAwake() {
+    if (!('wakeLock' in navigator) || wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (w) { wakeLock = w; w.addEventListener('release', function () { wakeLock = null; }); }).catch(function () {});
+  }
+  document.addEventListener('pointerdown', keepAwake);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') keepAwake(); });
+
   function mountConn(store) {
+    keepAwake();
     if (!store.room) return;
     var b = h('div', { style: 'position:fixed;right:8px;bottom:6px;font-size:12px;padding:3px 9px;border-radius:99px;background:#22252b;color:#9a9890;z-index:9;pointer-events:none' });
     document.body.appendChild(b);
