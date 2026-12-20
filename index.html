@@ -32,8 +32,12 @@ var room=new URLSearchParams(location.search).get('room');
 if(room){roomView(room.replace(/[^0-9a-zA-Z]/g,'').slice(0,12));return;}
 // 会場サーバー版かどうか
 fetch('api/info').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(i){
-  body.innerHTML='<p class="muted">会場サーバー版です。全端末を同じWi‑Fiにつないでください。</p><div class="card"><h3>他の端末から開くアドレス</h3>'+i.addresses.map(function(a){return '<div style="font-size:22px;color:#eceae4">http://'+esc(a)+':'+i.port+'/</div>'}).join('')+'</div>'+
-  '<div class="card"><h3>役割</h3><div class="grid2"><a class="btn" href="display.html">表示</a><a class="btn" href="referee.html">進行役</a><a class="btn" href="judge.html?id=1">ダメージ審判 1</a><a class="btn" href="judge.html?id=2">ダメージ審判 2</a><a class="btn" href="judge.html?id=3">ダメージ審判 3</a><a class="btn" href="admin.html">設定・集計・記録</a><a class="btn" href="simulator.html">1画面シミュレーター</a></div></div>';
+  var host=i.addresses[0]?('http://'+i.addresses[0]+':'+i.port+'/'):location.origin+'/';
+  var roles=[['表示（モニター）','display.html'],['進行役','referee.html'],['ダメージ審判 1（iPad 1）','judge.html?id=1'],['ダメージ審判 2（iPad 2）','judge.html?id=2'],['ダメージ審判 3（iPad 3）','judge.html?id=3'],['設定・集計・記録','admin.html']];
+  body.className='';
+  body.innerHTML='<div class="card"><h3>会場サーバー版（インターネット不要）</h3><p class="muted">全端末をこのPCと同じWi‑Fiにつなぎ、各端末でQRコードを読み取ってください。</p>'+i.addresses.map(function(a){return '<div style="font-size:22px;color:#eceae4">http://'+esc(a)+':'+i.port+'/</div>'}).join('')+'</div>'+
+  '<div class="qr">'+roles.map(function(r){var u=host+r[1];return '<div class="card"><h3>'+esc(r[0])+'</h3>'+qr(u)+'<a href="'+esc(u)+'">'+esc(u)+'</a></div>'}).join('')+'</div>'+
+  '<p><a href="simulator.html">1画面シミュレーター</a></p>';
 }).catch(pagesView);
 })();
 </script></body></html>
