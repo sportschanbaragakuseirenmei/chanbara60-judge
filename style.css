@@ -73,3 +73,10 @@ tr.x td{color:#666;text-decoration:line-through}tr.ig td{color:#777}
 
 .pad .col button .cnt{position:absolute;right:10px;bottom:6px;font-size:clamp(13px,2.2vw,20px);font-weight:700;opacity:.75;font-variant-numeric:tabular-nums}
 .pad .head .sum{flex:1;text-align:center;color:var(--mute);font-size:13px}
+.pad .jbar{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.pad .jhp{position:relative;height:30px;border-radius:8px;background:#26292f;overflow:hidden}
+.pad .jhp .bar{position:absolute;inset:0}
+.pad .jhp .bar i{display:block;height:100%;transition:width .2s}
+.pad .jhp.red .bar i{background:#b01818}.pad .jhp.white .bar i{background:#d8d2c4;margin-left:auto}
+.pad .jhp .hpt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;font-variant-numeric:tabular-nums}
+.pad .jclock{font-size:26px;font-weight:900;font-variant-numeric:tabular-nums;min-width:4.2em;text-align:center}

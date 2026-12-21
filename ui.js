@@ -135,8 +135,17 @@
     }
     var cr = col('red'), cw = col('white');
     var sumEl = h('span', { class: 'sum' });
+    // 残り時間と両選手のHP（表示用と同じ計算）
+    function hpBox(side) {
+      var fill = h('i'), txt = h('span', { class: 'hpt' });
+      var b = h('div', { class: 'jhp ' + side }, [h('div', { class: 'bar' }, [fill]), txt]);
+      b.fill = fill; b.txt = txt; return b;
+    }
+    var hr = hpBox('red'), hw = hpBox('white'), jclock = h('div', { class: 'jclock' });
+    var jbar = h('div', { class: 'jbar' }, [hr, jclock, hw]);
     pad = h('div', { class: 'pad' }, [
       h('div', { class: 'head' }, [h('b', { text: 'ダメージ審判 ' + judge }), sumEl, stEl]),
+      jbar,
       h('div', { class: 'cols' }, [cr, cw]),
       h('div', { class: 'foot' }, [
         h('button', { text: '直前の自分の入力を取消', onclick: function () { store.send({ type: 'undo', judge: judge }).then(function (r) { say(r.error || '取り消しました'); }); } }),
@@ -160,6 +169,13 @@
       stEl.textContent = store.online === false ? '接続が切れています' : STATUS[st.status];
       stEl.className = 'st ' + stCls(st.status);
       pad.classList.toggle('off', st.status !== 'running');
+      var cfg = snap.config;
+      jclock.textContent = C.fmtClock(cfg.durationSec > 0 ? cfg.durationSec * 1000 - st.clockMs : st.clockMs);
+      [[hr, 'red', cfg.redName], [hw, 'white', cfg.whiteName]].forEach(function (p) {
+        var left = Math.max(0, cfg.hp - st.damage[p[1]]);
+        p[0].fill.style.width = (left / cfg.hp * 100) + '%';
+        p[0].txt.textContent = p[2] + '  HP ' + (Math.round(left * 10) / 10);
+      });
       // この試合で自分が押した回数（有効な入力のみ。ボタンは「打った側」なので相手側のダメージを数える）
       var n = { red: { strong: 0, mid: 0, weak: 0 }, white: { strong: 0, mid: 0, weak: 0 } }, valid = 0, bad = 0, ai = 0;
       st.log.forEach(function (e) {
