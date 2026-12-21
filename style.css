@@ -40,7 +40,7 @@ a{color:var(--gold)}
 .pad .col{display:flex;flex-direction:column;gap:8px}
 .pad .col .who{text-align:center;font-weight:800;font-size:18px;padding:4px;border-radius:8px}
 .pad .col.red .who{background:var(--red);color:#fff}.pad .col.white .who{background:var(--white);color:#111}
-.pad .col button{flex:1;font-size:clamp(20px,6vw,44px);font-weight:900;color:#fff;min-height:54px;transition:transform .05s,filter .05s}
+.pad .col button{position:relative;flex:1;font-size:clamp(20px,6vw,44px);font-weight:900;color:#fff;min-height:54px;transition:transform .05s,filter .05s}
 .pad .col.red button.strong{background:#b01818}.pad .col.red button.mid{background:#cf4a4a}.pad .col.red button.weak{background:#e59595;color:#3a0b0b}
 .pad .col.white button.strong{background:#d8d2c4;color:#111}.pad .col.white button.mid{background:#ebe6db;color:#222}.pad .col.white button.weak{background:#f8f6f1;color:#555}
 .pad .col button:active,.pad .col button.flash{transform:scale(.96);filter:brightness(1.35)}
@@ -70,3 +70,6 @@ tr.x td{color:#666;text-decoration:line-through}tr.ig td{color:#777}
 .logbox{max-height:300px;overflow:auto}
 .btn{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:9px 14px}
 .btn.pri{background:var(--gold);color:#111;border:0;font-weight:700}
+
+.pad .col button .cnt{position:absolute;right:10px;bottom:6px;font-size:clamp(13px,2.2vw,20px);font-weight:700;opacity:.75;font-variant-numeric:tabular-nums}
+.pad .head .sum{flex:1;text-align:center;color:var(--mute);font-size:13px}

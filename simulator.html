@@ -43,7 +43,7 @@ a{color:var(--gold)}
 .pad .col{display:flex;flex-direction:column;gap:8px}
 .pad .col .who{text-align:center;font-weight:800;font-size:18px;padding:4px;border-radius:8px}
 .pad .col.red .who{background:var(--red);color:#fff}.pad .col.white .who{background:var(--white);color:#111}
-.pad .col button{flex:1;font-size:clamp(20px,6vw,44px);font-weight:900;color:#fff;min-height:54px;transition:transform .05s,filter .05s}
+.pad .col button{position:relative;flex:1;font-size:clamp(20px,6vw,44px);font-weight:900;color:#fff;min-height:54px;transition:transform .05s,filter .05s}
 .pad .col.red button.strong{background:#b01818}.pad .col.red button.mid{background:#cf4a4a}.pad .col.red button.weak{background:#e59595;color:#3a0b0b}
 .pad .col.white button.strong{background:#d8d2c4;color:#111}.pad .col.white button.mid{background:#ebe6db;color:#222}.pad .col.white button.weak{background:#f8f6f1;color:#555}
 .pad .col button:active,.pad .col button.flash{transform:scale(.96);filter:brightness(1.35)}
@@ -73,6 +73,9 @@ tr.x td{color:#666;text-decoration:line-through}tr.ig td{color:#777}
 .logbox{max-height:300px;overflow:auto}
 .btn{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:9px 14px}
 .btn.pri{background:var(--gold);color:#111;border:0;font-weight:700}
+
+.pad .col button .cnt{position:absolute;right:10px;bottom:6px;font-size:clamp(13px,2.2vw,20px);font-weight:700;opacity:.75;font-variant-numeric:tabular-nums}
+.pad .head .sum{flex:1;text-align:center;color:var(--mute);font-size:13px}
 
 .sim{display:grid;gap:12px;padding:12px;max-width:1400px;margin:0 auto}
 .sim header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
@@ -486,15 +489,18 @@ kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
       var who = h('div', { class: 'who' });
       var c = h('div', { class: 'col ' + side }, [who]);
       ['strong', 'mid', 'weak'].forEach(function (lv) {
-        var b = h('button', { class: lv, text: C.LEVEL_LABEL[lv] });
+        var cnt = h('span', { class: 'cnt', text: '0' });
+        var b = h('button', { class: lv }, [C.LEVEL_LABEL[lv], cnt]);
+        b.cnt = cnt; c[lv] = b;
         b.addEventListener('pointerdown', function (ev) { ev.preventDefault(); press(side, lv, b); });
         c.appendChild(b);
       });
       c.who = who; return c;
     }
     var cr = col('red'), cw = col('white');
+    var sumEl = h('span', { class: 'sum' });
     pad = h('div', { class: 'pad' }, [
-      h('div', { class: 'head' }, [h('b', { text: 'ダメージ審判 ' + judge }), stEl]),
+      h('div', { class: 'head' }, [h('b', { text: 'ダメージ審判 ' + judge }), sumEl, stEl]),
       h('div', { class: 'cols' }, [cr, cw]),
       h('div', { class: 'foot' }, [
         h('button', { text: '直前の自分の入力を取消', onclick: function () { store.send({ type: 'undo', judge: judge }).then(function (r) { say(r.error || '取り消しました'); }); } }),
@@ -518,6 +524,16 @@ kbd{background:#2a2d34;border-radius:4px;padding:0 5px;font-family:inherit}
       stEl.textContent = store.online === false ? '接続が切れています' : STATUS[st.status];
       stEl.className = 'st ' + stCls(st.status);
       pad.classList.toggle('off', st.status !== 'running');
+      // この試合で自分が押した回数（有効な入力のみ。ボタンは「打った側」なので相手側のダメージを数える）
+      var n = { red: { strong: 0, mid: 0, weak: 0 }, white: { strong: 0, mid: 0, weak: 0 } }, valid = 0, bad = 0, ai = 0;
+      st.log.forEach(function (e) {
+        if (e.kind !== 'press' || e.judge !== judge) return;
+        if (e.ignored || e.cancelled) { bad++; return; }
+        valid++; if (e.aiuchi) ai++;
+        var atk = e.side === 'red' ? 'white' : 'red'; if (n[atk][e.level] != null) n[atk][e.level]++;
+      });
+      ['strong', 'mid', 'weak'].forEach(function (lv) { cr[lv].cnt.textContent = n.red[lv]; cw[lv].cnt.textContent = n.white[lv]; });
+      sumEl.textContent = 'この試合　有効 ' + valid + '回（うち相打ち ' + ai + '）・無効/取消 ' + bad + '回';
     }
     store.subscribe(upd); tickers.push(upd);
   }

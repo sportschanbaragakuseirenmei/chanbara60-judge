@@ -125,15 +125,18 @@
       var who = h('div', { class: 'who' });
       var c = h('div', { class: 'col ' + side }, [who]);
       ['strong', 'mid', 'weak'].forEach(function (lv) {
-        var b = h('button', { class: lv, text: C.LEVEL_LABEL[lv] });
+        var cnt = h('span', { class: 'cnt', text: '0' });
+        var b = h('button', { class: lv }, [C.LEVEL_LABEL[lv], cnt]);
+        b.cnt = cnt; c[lv] = b;
         b.addEventListener('pointerdown', function (ev) { ev.preventDefault(); press(side, lv, b); });
         c.appendChild(b);
       });
       c.who = who; return c;
     }
     var cr = col('red'), cw = col('white');
+    var sumEl = h('span', { class: 'sum' });
     pad = h('div', { class: 'pad' }, [
-      h('div', { class: 'head' }, [h('b', { text: 'ダメージ審判 ' + judge }), stEl]),
+      h('div', { class: 'head' }, [h('b', { text: 'ダメージ審判 ' + judge }), sumEl, stEl]),
       h('div', { class: 'cols' }, [cr, cw]),
       h('div', { class: 'foot' }, [
         h('button', { text: '直前の自分の入力を取消', onclick: function () { store.send({ type: 'undo', judge: judge }).then(function (r) { say(r.error || '取り消しました'); }); } }),
@@ -157,6 +160,16 @@
       stEl.textContent = store.online === false ? '接続が切れています' : STATUS[st.status];
       stEl.className = 'st ' + stCls(st.status);
       pad.classList.toggle('off', st.status !== 'running');
+      // この試合で自分が押した回数（有効な入力のみ。ボタンは「打った側」なので相手側のダメージを数える）
+      var n = { red: { strong: 0, mid: 0, weak: 0 }, white: { strong: 0, mid: 0, weak: 0 } }, valid = 0, bad = 0, ai = 0;
+      st.log.forEach(function (e) {
+        if (e.kind !== 'press' || e.judge !== judge) return;
+        if (e.ignored || e.cancelled) { bad++; return; }
+        valid++; if (e.aiuchi) ai++;
+        var atk = e.side === 'red' ? 'white' : 'red'; if (n[atk][e.level] != null) n[atk][e.level]++;
+      });
+      ['strong', 'mid', 'weak'].forEach(function (lv) { cr[lv].cnt.textContent = n.red[lv]; cw[lv].cnt.textContent = n.white[lv]; });
+      sumEl.textContent = 'この試合　有効 ' + valid + '回（うち相打ち ' + ai + '）・無効/取消 ' + bad + '回';
     }
     store.subscribe(upd); tickers.push(upd);
   }
