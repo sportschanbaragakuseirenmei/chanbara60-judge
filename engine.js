@@ -7,13 +7,13 @@
     redName: '赤',
     whiteName: '白',
     hp: 100,                       // 負けになる累計ダメージ
-    points: { strong: 10, mid: 5, weak: 2 },
+    points: { strong: 9, mid: 5, weak: 2 },  // 3人全員が強を押す打突4回で100に届く
     judges: 3,                     // ダメージ審判の人数
     limitMode: 'diminish',         // 'diminish' 逓減 / 'cap' 上限 / 'none' 制限なし
     cap: 60,                       // 上限方式：1人の審判が1人の選手に与えられる最大ダメージ
     tiers: [                       // 逓減方式：その審判の入力累計（素点）ごとの効き
-      { upto: 30, rate: 1 },
-      { upto: 50, rate: 0.5 },
+      { upto: 40, rate: 1 },
+      { upto: 60, rate: 0.5 },
       { upto: null, rate: 0.25 }   // null = それ以上
     ],
     debounceMs: 300,               // 同じ審判・同じ選手への連打をまとめる時間
