@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><script src="engine.js"></script>
+<title>Chanbara60 試合記録</title></head><body><div class="ref">
+<h1 style="margin:6px 0">この端末に残っている試合記録</h1>
+<p class="muted">ブラウザ版では、試合の記録は「表示（中心）」を開いた端末のブラウザに保存されています。この画面はその端末の同じブラウザで開いてください。</p>
+<div id="out" class="muted">読み込み中…</div>
+</div>
+<script>
+(function(){
+var C=window.C60,out=document.getElementById('out');
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function load(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+var rooms={};
+for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i),m=/^c60-(room|log)-(.+)$/.exec(k||'');if(!m)continue;rooms[m[2]]=rooms[m[2]]||{room:m[2],matches:[]};
+  if(m[1]==='log')(load(k)||[]).forEach(function(x){rooms[m[2]].matches.push(x)});
+  else{var cur=load(k);if(cur&&cur.actions&&cur.actions.length)rooms[m[2]].current={matchNo:cur.matchNo,config:cur.config,actions:cur.actions,current:true};}}
+var list=Object.keys(rooms).map(function(r){var o=rooms[r];if(o.current)o.matches.push(o.current);o.matches.sort(function(a,b){return a.actions[0].t-b.actions[0].t});return o}).filter(function(o){return o.matches.length});
+if(!list.length){out.innerHTML='この端末のこのブラウザには記録がありません。表示（中心）を開いていた端末で開いているか確認してください。';return;}
+function full(mt){var cfg=C.mergeConfig(C.DEFAULT_CONFIG,mt.config);return {cfg:cfg,st:C.compute(cfg,mt.actions,Date.now())};}
+function csvAll(o){var parts=o.matches.map(function(mt,i){var f=full(mt);return C.toCSV(f.cfg,f.st,i+1).split('\n').map(function(line,j){return j===0?'選手(赤),選手(白),'+line:'"'+f.cfg.redName.replace(/"/g,'""')+'","'+f.cfg.whiteName.replace(/"/g,'""')+'",'+line;})});
+  var lines=[parts[0][0]];parts.forEach(function(p){lines=lines.concat(p.slice(1))});return '\ufeff'+lines.join('\n');}
+function summary(o){return o.matches.map(function(mt,i){var f=full(mt),st=f.st,d=new Date(mt.actions[0].t);
+  var res=st.result?st.result.text:(st.status==='ready'?'開始前':'未終了');
+  return '<tr><td>'+(i+1)+'</td><td>'+d.toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</td><td>'+esc(f.cfg.redName)+' 対 '+esc(f.cfg.whiteName)+'</td><td>'+st.damage.red+' − '+st.damage.white+'</td><td>'+esc(res)+'</td><td>'+st.log.filter(function(e){return e.kind==='press'&&!e.ignored&&!e.cancelled}).length+'</td></tr>'}).join('');}
+out.className='';
+out.innerHTML=list.map(function(o,ix){return '<div class="card"><h3>部屋 '+esc(o.room)+'（'+o.matches.length+'試合）</h3><div class="logbox" style="max-height:none"><table><tr><th>#</th><th>開始</th><th>対戦（赤 対 白）</th><th>ダメージ（赤−白）</th><th>結果</th><th>有効入力</th></tr>'+summary(o)+'</table></div>'+
+  '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" data-dl="'+ix+'">全試合の入力記録をCSVで保存</button><button class="btn" data-cp="'+ix+'">CSVをコピー</button></div></div>'}).join('');
+out.addEventListener('click',function(e){var t=e.target,ix;
+  if((ix=t.getAttribute('data-dl'))!=null){var o=list[+ix];var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csvAll(o)],{type:'text/csv'}));a.download='chanbara60_room'+o.room+'_記録.csv';document.body.appendChild(a);a.click();a.remove();}
+  if((ix=t.getAttribute('data-cp'))!=null){navigator.clipboard.writeText(csvAll(list[+ix]).slice(1)).then(function(){t.textContent='コピーしました'},function(){t.textContent='コピーできませんでした'});}
+});
+})();
+</script></body></html>

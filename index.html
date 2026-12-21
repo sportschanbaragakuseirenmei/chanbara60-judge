@@ -17,13 +17,14 @@ function roomView(room){
   body.className='';
   body.innerHTML='<div class="card"><h3>部屋番号</h3><div class="room">'+esc(room)+'</div><p class="muted">最初に「表示」をモニター用の端末で開いてください。その端末が試合の中心になり、ほかの端末は部屋番号でつながります。各端末でQRコードを読み取るか、リンクを開いてください。表示の端末は試合中ずっと開いたままにします。</p></div>'+
   '<div class="qr">'+roles.map(function(r){var u=link(r[1],room,r[2]);return '<div class="card"><h3>'+esc(r[0])+'</h3>'+qr(u)+'<a href="'+esc(u)+'" target="_blank">'+esc(u)+'</a></div>'}).join('')+'</div>'+
-  '<p><a href="index.html">部屋を選び直す</a></p>';
+  '<p><a href="index.html">部屋を選び直す</a>　<a href="logs.html">この端末の試合記録</a></p>';
 }
 function pagesView(){
   body.className='';
   body.innerHTML='<div class="card"><h3>新しく始める</h3><p class="muted">部屋番号を作り、各端末用のQRコードを表示します。</p><button class="btn pri" id="mk">部屋を作る</button></div>'+
   '<div class="card"><h3>作った部屋に戻る・参加する</h3><div class="row" style="display:flex;gap:8px"><input id="rn" inputmode="numeric" placeholder="部屋番号"><button class="btn" id="go">開く</button></div></div>'+
-  '<div class="card"><h3>1台で試す</h3><a class="btn" href="simulator.html">1画面シミュレーター</a></div>';
+  '<div class="card"><h3>1台で試す</h3><a class="btn" href="simulator.html">1画面シミュレーター</a></div>'+
+  '<div class="card"><h3>試合記録</h3><a class="btn" href="logs.html">この端末に残っている試合記録</a></div>';
   document.getElementById('mk').onclick=function(){var r=String(Math.floor(1000+Math.random()*9000))+String(Math.floor(Math.random()*10));go(r)};
   document.getElementById('go').onclick=function(){var r=document.getElementById('rn').value.replace(/[^0-9a-zA-Z]/g,'');if(r)go(r)};
 }
